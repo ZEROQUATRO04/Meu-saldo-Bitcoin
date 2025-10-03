@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor de Saldo de Bitcoin</title>
+    <!-- Carrega o Tailwind CSS para estilização rápida e moderna -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Define a fonte Inter como padrão */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Estilos básicos para o spinner */
+        .loader {
+            border: 4px solid rgba(255, 255, 255, 0.2);
+            border-top: 4px solid #f59e0b; /* Cor amber-500 em hex (Laranja principal) */
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 bg-yellow-400">
+
+    <!-- Container Principal do Aplicativo -->
+    <div class="w-full max-w-lg bg-amber-900 p-8 rounded-xl shadow-2xl transition-all duration-300 border border-amber-700">
+        <h1 class="text-3xl font-bold text-center text-amber-500 mb-6 flex items-center justify-center">
+            <svg class="w-8 h-8 mr-2" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.414-1.414L11 9.586V6z" clip-rule="evenodd"></path>
+            </svg>
+            Meu saldo Bitcoin
+        </h1>
+        
+        <p class="text-amber-200 text-center mb-6">Cole sua chave pública aqui</p>
+
+        <!-- AVISO DE SEGURANÇA CRÍTICO E DESTAQUE -->
+        <div class="bg-red-600 text-white p-4 rounded-lg font-extrabold text-center mb-6 shadow-xl border border-red-400">
+            AVISO DE SEGURANÇA CRÍTICO: NUNCA COLE SUA CHAVE PRIVADA (PRIVATE KEY) OU SEED PHRASE AQUI!
+            <br>
+            Use APENAS o Endereço Bitcoin ou a Chave Pública Estendida (xPub, yPub, zPub).
+        </div>
+        
+        <!-- Campo de Input -->
+        <div class="mb-4">
+            <label for="bitcoinAddress" class="block text-sm font-medium text-amber-200 mb-2">Endereço/Chave Pública:</label>
+            <input type="text" id="bitcoinAddress" placeholder="Ex: 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa ou xpub..."
+                   class="w-full p-3 rounded-lg bg-amber-800 text-white border border-amber-700 focus:border-amber-500 focus:ring focus:ring-amber-500 focus:ring-opacity-50 transition duration-150"
+                   aria-label="Endereço ou Chave Pública Bitcoin para consulta">
+        </div>
+
+        <!-- Botões de Ação -->
+        <div class="flex space-x-2">
+            <button id="checkButton" onclick="checkBalance()"
+                    class="flex-grow bg-amber-500 hover:bg-amber-400 text-white font-semibold py-3 px-4 rounded-lg transition duration-200 shadow-md hover:shadow-lg focus:outline-none focus:ring-4 focus:ring-amber-500 focus:ring-opacity-70 flex items-center justify-center disabled:opacity-50"
+                    disabled>
+                Verificar Saldo
+                <div id="loadingIndicator" class="loader ml-3 hidden"></div>
+            </button>
+        </div>
+
+        <!-- Área de Mensagens (Erros/Avisos) -->
+        <div id="messageArea" class="mt-4 p-3 rounded-lg text-center text-sm hidden" role="alert">
+            <!-- Mensagens aparecerão aqui -->
+        </div>
+        
+        <!-- Área de Resultados Organizada -->
+        <div id="resultArea" class="mt-8 space-y-6 hidden">
+            
+            <!-- Card 1: Saldo Principal e Cotações -->
+            <div class="bg-amber-800 p-5 rounded-xl border border-amber-700">
+                <h2 class="text-xl font-semibold text-amber-500 mb-4">Saldo Atual na Carteira:</h2>
+                
+                <div class="space-y-4">
+                    <!-- BTC -->
+                    <p class="text-amber-200 flex justify-between items-end pb-2">
+                        <span class="font-medium text-lg">Em Bitcoin (BTC):</span>
+                        <span id="balanceBTC" class="text-3xl font-bold text-amber-400">--</span> 
+                    </p>
+                    <!-- Satoshis -->
+                    <p class="text-amber-300 flex justify-between border-t border-amber-700 pt-3">
+                        <span class="font-medium">Em Satoshis (Sats):</span>
+                        <span id="balanceSatoshis" class="text-xl text-yellow-200">--</span> 
+                    </p>
+                    
+                    <hr class="border-amber-700 my-4">
+                    
+                    <!-- USD -->
+                    <p class="text-amber-300 flex justify-between">
+                        <span class="font-medium">Em Dólar Americano (USD):</span>
+                        <span id="balanceUSD" class="text-xl text-green-400 font-semibold">--</span> 
+                    </p>
+                    <!-- BRL -->
+                    <p class="text-amber-300 flex justify-between">
+                        <span class="font-medium">Em Real Brasileiro (BRL):</span>
+                        <span id="balanceBRL" class="text-xl text-emerald-500 font-semibold">--</span> 
+                    </p>
+                </div>
+            </div>
+
+            <!-- Card 2: Histórico de Transações -->
+            <div class="bg-amber-800 p-5 rounded-xl border border-amber-700">
+                <h3 class="text-xl font-semibold text-amber-500 mb-4">Atividade da Carteira:</h3>
+                
+                <div class="space-y-3">
+                    <!-- Total de Transações -->
+                    <p class="text-amber-300 flex justify-between items-center">
+                        <span class="font-medium flex items-center">
+                            <svg class="w-5 h-5 mr-2 text-amber-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
+                            Total de Transações:
+                        </span>
+                        <span id="totalTxs" class="text-xl text-amber-200 font-semibold">--</span>
+                    </p>
+                    <!-- Total Recebido -->
+                    <p class="text-amber-300 flex justify-between items-center">
+                        <span class="font-medium flex items-center">
+                            <svg class="w-5 h-5 mr-2 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l-5 5m0 0l5 5m-5-5h12"></path></svg>
+                            Total Recebido (BTC):
+                        </span>
+                        <span id="totalReceived" class="text-xl text-green-500 font-semibold">--</span>
+                    </p>
+                    <!-- Total Enviado -->
+                    <p class="text-amber-300 flex justify-between items-center">
+                        <span class="font-medium flex items-center">
+                            <svg class="w-5 h-5 mr-2 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 17l-5-5m0 0l5-5m-5 5h12"></path></svg>
+                            Total Enviado (BTC):
+                        </span>
+                        <span id="totalSent" class="text-xl text-red-500 font-semibold">--</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Conversor de Valores BTC -->
+        <div id="converterArea" class="mt-8 bg-amber-800 p-5 rounded-xl border border-amber-700">
+            <h2 class="text-xl font-semibold text-amber-500 mb-4">Conversor de Valores (BTC ⇌ Moedas)</h2>
+            
+            <div class="flex space-x-2 mb-4">
+                <input type="number" id="btcConvertInput" value="1" min="0.00000001" step="0.01"
+                       oninput="convertBtcAmount()"
+                       class="flex-grow p-3 rounded-lg bg-amber-700 text-white border border-amber-600 focus:border-amber-500"
+                       placeholder="Quantidade de BTC">
+                <button onclick="convertBtcAmount()" id="convertButton"
+                        class="bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3 px-4 rounded-lg transition duration-200 focus:outline-none focus:ring-4 focus:ring-amber-500 focus:ring-opacity-70 disabled:opacity-50">
+                    Converter
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <p class="text-amber-300 flex justify-between">
+                    <span class="font-medium">Em Satoshis:</span>
+                    <span id="convertedSatoshis" class="text-xl font-bold text-yellow-200">Aguardando Cotação</span> 
+                </p>
+                <p class="text-amber-300 flex justify-between">
+                    <span class="font-medium">Em Dólar (USD):</span>
+                    <span id="convertedUSD" class="text-xl font-bold text-green-400">Aguardando Cotação</span> 
+                </p>
+                <p class="text-amber-300 flex justify-between">
+                    <span class="font-medium">Em Real (BRL):</span>
+                    <span id="convertedBRL" class="text-xl font-bold text-emerald-500">Aguardando Cotação</span> 
+                </p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal de Confirmação de Segurança -->
+    <div id="securityModal" class="fixed inset-0 bg-black bg-opacity-75 hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-amber-900 p-6 rounded-xl shadow-2xl w-full max-w-sm border border-red-500">
+            <h3 class="text-xl font-bold text-red-400 mb-4">⚠️ Confirmação Necessária</h3>
+            <p class="text-amber-200 mb-6 text-center">
+                <span class="font-extrabold text-lg text-yellow-300">Atenção!</span>
+                <br>
+                Certifique-se de que esse é seu endereço <span class="text-green-400 font-extrabold">PÚBLICO</span> e não Privado.
+            </p>
+            <div class="flex justify-end space-x-3">
+                <button onclick="hideModal()" class="px-4 py-2 bg-amber-700 hover:bg-amber-600 text-white font-semibold rounded-lg transition duration-150">
+                    Cancelar
+                </button>
+                <button onclick="executeBalanceCheck()" id="modalConfirmButton" class="px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-semibold rounded-lg transition duration-150">
+                    Confirmar e Verificar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Variáveis globais
+        const addressInput = document.getElementById('bitcoinAddress');
+        const checkButton = document.getElementById('checkButton');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const resultArea = document.getElementById('resultArea');
+        const balanceBTC = document.getElementById('balanceBTC');
+        const balanceSatoshis = document.getElementById('balanceSatoshis');
+        const balanceUSD = document.getElementById('balanceUSD');
+        const balanceBRL = document.getElementById('balanceBRL');
+        const messageArea = document.getElementById('messageArea');
+        const securityModal = document.getElementById('securityModal');
+        
+        // Elementos para detalhes da transação
+        const totalTxs = document.getElementById('totalTxs');
+        const totalReceived = document.getElementById('totalReceived');
+        const totalSent = document.getElementById('totalSent');
+
+        // Elementos para o conversor
+        const btcConvertInput = document.getElementById('btcConvertInput');
+        const convertedSatoshis = document.getElementById('convertedSatoshis');
+        const convertedUSD = document.getElementById('convertedUSD');
+        const convertedBRL = document.getElementById('convertedBRL');
+
+
+        // Constantes de API e Matemática
+        const SATOSHIS_PER_BTC = 100000000;
+        const SINGLE_ADDRESS_API = 'https://blockchain.info/rawaddr/';
+        const XPUB_API = 'https://api.blockcypher.com/v1/btc/main/addrs/'; 
+        const FIAT_API_URL = 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,brl';
+        const MAX_RETRIES = 5; 
+
+        // Variáveis para armazenar as taxas de câmbio (cache simples)
+        let usdRate = 0;
+        let brlRate = 0;
+        
+        /**
+         * Exibe o modal de confirmação de segurança.
+         */
+        window.showModal = function() {
+            securityModal.classList.remove('hidden');
+        }
+
+        /**
+         * Oculta o modal de confirmação de segurança.
+         */
+        window.hideModal = function() {
+            securityModal.classList.add('hidden');
+        }
+
+        /**
+         * Exibe uma mensagem na área de mensagens.
+         * @param {string} text - O texto da mensagem.
+         * @param {string} type - O tipo de mensagem ('success', 'error', 'info').
+         */
+        window.displayMessage = function(text, type = 'info') {
+            messageArea.textContent = text;
+            messageArea.classList.remove('hidden', 'bg-red-900', 'bg-green-900', 'bg-blue-900', 'text-red-300', 'text-green-300', 'text-blue-300');
+            
+            if (type === 'error') {
+                resultArea.classList.add('hidden');
+            }
+
+            switch (type) {
+                case 'error':
+                    messageArea.classList.add('bg-red-900', 'text-red-300');
+                    break;
+                case 'success':
+                    messageArea.classList.add('bg-green-900', 'text-green-300');
+                    break;
+                case 'info':
+                default:
+                    messageArea.classList.add('bg-blue-900', 'text-blue-300');
+                    break;
+            }
+            messageArea.classList.remove('hidden');
+        }
+
+        /**
+         * Oculta a área de mensagens.
+         */
+        window.hideMessage = function() {
+            messageArea.classList.add('hidden');
+            messageArea.textContent = '';
+        }
+
+        /**
+         * Identifica se a entrada é um endereço único, uma chave xPub ou inválida.
+         * @param {string} input - A entrada do usuário.
+         * @returns {string} - 'address', 'xpub', ou 'invalid'.
+         */
+        window.identifyInputType = function(input) {
+            const cleanInput = input.trim();
+            if (!cleanInput) return 'invalid';
+
+            // Verifica se é uma chave pública estendida (xPub, yPub, zPub)
+            if (cleanInput.startsWith('xpub') || cleanInput.startsWith('ypub') || cleanInput.startsWith('zpub')) {
+                // Chaves públicas estendidas são longas (geralmente > 90 caracteres)
+                if (cleanInput.length > 90) { 
+                    return 'xpub';
+                }
+            }
+            
+            // Verifica se é um endereço Bitcoin padrão (Legacy: 1, P2SH: 3, SegWit: bc1/tb1)
+            if (cleanInput.length >= 26 && cleanInput.length <= 90) {
+                 if (cleanInput.match(/^(1|3|bc1|tb1)/)) {
+                      return 'address';
+                 }
+            }
+            
+            return 'invalid';
+        }
+
+        /**
+         * Alterna o estado de carregamento da interface.
+         * @param {boolean} isLoading - Se está carregando (true) ou não (false).
+         */
+        window.toggleLoading = function(isLoading) {
+            const inputType = window.identifyInputType(addressInput.value);
+            // Desabilita o botão se estiver carregando OU se a entrada for inválida.
+            checkButton.disabled = isLoading || inputType === 'invalid';
+            loadingIndicator.classList.toggle('hidden', !isLoading);
+            checkButton.firstChild.nodeValue = isLoading ? 'A verificar...' : 'Verificar Saldo';
+        }
+
+        /**
+         * Implementa o fetch com lógica de repetição e backoff exponencial.
+         */
+        async function fetchWithRetry(url, retries = MAX_RETRIES) {
+            try {
+                const response = await fetch(url);
+                if (response.status === 404) {
+                    throw new Error("Recurso não encontrado (endereço ou xPub desconhecido).");
+                }
+                if (!response.ok) {
+                    throw new Error(`Erro HTTP: ${response.status}`);
+                }
+                return response;
+            } catch (error) {
+                if (retries > 0) {
+                    // Aumenta o atraso base para 2 segundos para dar mais tempo ao CoinGecko
+                    const delay = Math.pow(2, MAX_RETRIES - retries) * 2000; 
+                    console.warn(`Erro no fetch. A tentar novamente em ${delay / 1000}s. Tentativas restantes: ${retries - 1}`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    return fetchWithRetry(url, retries - 1);
+                }
+                throw new Error('Não foi possível conectar-se à API após várias tentativas.');
+            }
+        }
+
+        /**
+         * Busca as taxas de câmbio atuais do Bitcoin em USD e BRL.
+         */
+        async function fetchExchangeRates() {
+            if (usdRate > 0 && brlRate > 0) {
+                return;
+            }
+
+            try {
+                const response = await fetchWithRetry(FIAT_API_URL);
+                const data = await response.json();
+
+                if (data.bitcoin && data.bitcoin.usd && data.bitcoin.brl) {
+                    usdRate = data.bitcoin.usd;
+                    brlRate = data.bitcoin.brl;
+                } else {
+                    throw new Error("Resposta de cotação inválida.");
+                }
+            } catch (error) {
+                console.error('Erro ao buscar taxas de câmbio:', error);
+                // Apenas um aviso, o app continua a funcionar
+                usdRate = 0;
+                brlRate = 0;
+            }
+        }
+
+        /**
+         * Realiza a conversão do valor BTC inserido para Satoshis, USD e BRL.
+         */
+        window.convertBtcAmount = async function() {
+            const btcAmount = parseFloat(btcConvertInput.value);
+
+            if (isNaN(btcAmount) || btcAmount <= 0) {
+                convertedSatoshis.textContent = '--';
+                convertedUSD.textContent = '--';
+                convertedBRL.textContent = '--';
+                return;
+            }
+
+            // Garante que as taxas de câmbio estão atualizadas antes de converter
+            await fetchExchangeRates();
+            window.hideMessage();
+
+            if (usdRate === 0 || brlRate === 0) {
+                // Se o fetch falhou, as taxas serão zero e a mensagem de erro já foi exibida.
+                convertedSatoshis.textContent = (btcAmount * SATOSHIS_PER_BTC).toLocaleString('pt-PT', { maximumFractionDigits: 0 }) + ' Sats';
+                convertedUSD.textContent = 'N/A (Cotação Indisponível)';
+                convertedBRL.textContent = 'N/A (Cotação Indisponível)';
+                return;
+            }
+
+            // Conversão
+            const satoshis = btcAmount * SATOSHIS_PER_BTC;
+            const usdValue = btcAmount * usdRate;
+            const brlValue = btcAmount * brlRate;
+
+            // Exibição
+            convertedSatoshis.textContent = satoshis.toLocaleString('pt-PT', { maximumFractionDigits: 0 }) + ' Sats';
+            convertedUSD.textContent = usdValue.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+            convertedBRL.textContent = brlValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        /**
+         * Função principal (MOSTRA O MODAL DE CONFIRMAÇÃO).
+         */
+        window.checkBalance = async function() {
+            const input = addressInput.value.trim();
+            const inputType = window.identifyInputType(input);
+
+            if (inputType === 'invalid') {
+                window.displayMessage('Por favor, insira um endereço Bitcoin válido ou uma Chave Pública Estendida (xPub, yPub, zPub).', 'error');
+                return;
+            }
+            
+            // 1. Oculta resultados antigos e mostra o modal de confirmação.
+            resultArea.classList.add('hidden');
+            window.hideMessage();
+            window.showModal(); 
+        }
+
+        /**
+         * Função que executa a checagem do saldo após a confirmação do modal.
+         */
+        window.executeBalanceCheck = async function() {
+            window.hideModal(); // Fecha o modal
+
+            const input = addressInput.value.trim();
+            const inputType = window.identifyInputType(input);
+
+            // 1. Inicia o carregamento e limpa mensagens anteriores
+            window.toggleLoading(true);
+
+            // 2. Busca as taxas de câmbio (assíncrono)
+            await fetchExchangeRates();
+
+            try {
+                let satoshis = 0;
+                let total_received_sats = 0;
+                let total_sent_sats = 0;
+                let num_txs = 0;
+                
+                // 3. Busca o saldo BTC com base no tipo de entrada
+                if (inputType === 'address') {
+                    // API para endereço único (Blockchain.info)
+                    const apiUrl = `${SINGLE_ADDRESS_API}${input}`;
+                    const response = await fetchWithRetry(apiUrl);
+                    const data = await response.json();
+
+                    if (data.error || data.final_balance === undefined) {
+                        window.displayMessage('Endereço único não encontrado ou inválido na blockchain.', 'error');
+                        return;
+                    }
+                    satoshis = data.final_balance;
+                    total_received_sats = data.total_received || 0;
+                    total_sent_sats = data.total_sent || 0;
+                    num_txs = data.n_tx || 0;
+                    
+                } else if (inputType === 'xpub') {
+                    // API para chave xPub/yPub/zPub (BlockCypher)
+                    // O parâmetro 'limit' garante que consultamos mais endereços, mas pode ser limitado.
+                    const apiUrl = `${XPUB_API}${input}?limit=50`; 
+                    const response = await fetchWithRetry(apiUrl);
+                    const data = await response.json();
+
+                    if (data.error || data.final_balance === undefined) {
+                        window.displayMessage(`Chave Pública Estendida não encontrada. Verifique se a chave está correta.`, 'error');
+                        return;
+                    }
+                    
+                    // BlockCypher retorna os totais agregados em Satoshis.
+                    satoshis = data.final_balance; 
+                    total_received_sats = data.total_received || 0;
+                    total_sent_sats = data.total_sent || 0;
+                    num_txs = data.n_tx || 0;
+                    
+                    // Alerta se houver mais endereços para consultar (indicando saldo parcial)
+                    if (data.n_tx > 0 && data.txrefs && data.txrefs.length >= 50) {
+                        window.displayMessage('Atenção: O saldo da carteira pode estar incompleto (a API consulta apenas os primeiros endereços).', 'info');
+                    } else if (data.n_tx === 0) {
+                        window.displayMessage('Atenção: Esta chave pública não possui transações ou saldo conhecido nos endereços consultados.', 'info');
+                    } else {
+                         window.hideMessage(); // Limpa qualquer aviso anterior
+                    }
+                }
+
+                const btc = satoshis / SATOSHIS_PER_BTC;
+                const received_btc = total_received_sats / SATOSHIS_PER_BTC;
+                const sent_btc = total_sent_sats / SATOSHIS_PER_BTC;
+
+
+                // 4. Cálculos Fiduciários
+                const usdValue = btc * usdRate;
+                const brlValue = btc * brlRate;
+
+                // 5. Exibir os resultados
+                
+                // Cripto e Saldo
+                balanceSatoshis.textContent = satoshis.toLocaleString('pt-PT');
+                balanceBTC.textContent = btc.toFixed(8) + ' BTC'; 
+                
+                // Transações
+                totalTxs.textContent = num_txs.toLocaleString('pt-PT');
+                totalReceived.textContent = received_btc.toFixed(8) + ' BTC';
+                totalSent.textContent = sent_btc.toFixed(8) + ' BTC';
+
+
+                // Fiat
+                if (usdRate > 0 && brlRate > 0) {
+                    balanceUSD.textContent = usdValue.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+                    balanceBRL.textContent = brlValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                } else {
+                    balanceUSD.textContent = 'N/A';
+                    balanceBRL.textContent = 'N/A';
+                }
+
+                resultArea.classList.remove('hidden');
+
+            } catch (error) {
+                console.error('Erro geral ao verificar saldo:', error);
+                window.displayMessage(`Ocorreu um erro ao buscar o saldo: ${error.message}. Tente novamente.`, 'error');
+            } finally {
+                // 6. Finaliza o carregamento
+                window.toggleLoading(false);
+            }
+        }
+
+        /**
+         * Inicializa o aplicativo: busca taxas e preenche o conversor.
+         */
+        async function initializeApp() {
+            // Tenta buscar as taxas de câmbio assim que o app carrega
+            await fetchExchangeRates();
+            // Converte o valor inicial (1 BTC) para mostrar a taxa atual
+            convertBtcAmount();
+        }
+
+        // Listener para validar o input e ativar os botões
+        addressInput.addEventListener('input', () => {
+            const input = addressInput.value.trim();
+            const isValid = window.identifyInputType(input) !== 'invalid';
+            // O botão é habilitado se for um 'address' ou 'xpub' válido
+            checkButton.disabled = !isValid;
+        });
+
+        // Inicializa o estado do botão e o conversor
+        checkButton.disabled = window.identifyInputType(addressInput.value) === 'invalid';
+        initializeApp();
+
+    </script>
+</body>
+</html>
